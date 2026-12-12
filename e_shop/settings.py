@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'books',
     'accounts',
+    'orders',
     'debug_toolbar',
     #Авторизація
     "allauth",

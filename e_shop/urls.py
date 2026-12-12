@@ -22,6 +22,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('allauth.urls')),
     path('', include(('books.urls', 'books'), namespace='books')),
+    path('orders/', include(('orders.urls', 'orders'), namespace='orders')),
 ]
 
 if settings.DEBUG:
