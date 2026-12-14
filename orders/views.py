@@ -1,9 +1,13 @@
 from decimal import Decimal
+from django.db import transaction
+from django.http import Http404
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-
+from .cart import Cart
+from .forms import CheckoutForm
+from .models import Order, OrderItem
 from books.models import Book
 
 CART_SESSION_ID = "cart"
@@ -14,28 +18,39 @@ __all__ = (
 )
 
 def cart_detail(request):
-    cart = request.session.get(CART_SESSION_ID, {})
-    books = Book.objects.filter(pk__in=cart.keys()).select_related("category")
-
-    items = []
-    total = Decimal("0.00")
-    for book in books:
-        quantity = int(cart[str(book.pk)])
-        line_total = book.price * quantity
-
-        items.append({"book": book, "quantity": quantity, "line_total": line_total,})
-        total += line_total
-
-    return render(
-        request, "orders/cart.html", {"items": items, "total": total,}
-    )
+    cart = Cart(request)
+    return render(request, "orders/cart.html", {
+        "items": list(cart),
+        "total": cart.get_total_price(),
+    })
 
 @require_POST
 def cart_add(request, book_id):
     book = get_object_or_404(Book, pk=book_id)
 
-    cart = request.session.get(CART_SESSION_ID, {})
-    key = str(book.pk)
+    cart = Cart(request)
+    try:
+        quantity = int(request.POST.get("quantity", 1))
+    except (TypeError, ValueError):
+        quantity = 1
+    quantity = max(quantity, 1)
+
+    if cart.get_quantity(book) + quantity > book.stock:
+        messages.error(request, f"Only {book.stock} in stock.")
+        return redirect("books:book_detail", pk=book.pk)
+
+    cart.add(book, quantity)
+    messages.success(request, f'"{book.title}" added to cart.')
+    return redirect("orders:cart")
+
+@require_POST
+def cart_update(request, book_id):
+    book = get_object_or_404(Book, pk=book_id)
+    cart = Cart(request)
+
+    if request.POST.get("action") == "remove":
+        cart.remove(book)
+        return redirect("orders:cart")
 
     try:
         quantity = int(request.POST.get("quantity", 1))
@@ -43,42 +58,86 @@ def cart_add(request, book_id):
         quantity = 1
 
     if quantity < 1:
-        messages.error(request, "Quantity must be at least 1.")
-        return redirect("books:book_detail", pk=book.pk)
+        cart.remove(book)
+    elif quantity > book.stock:
+        cart.set_quantity(book, book.stock)
+        messages.warning(request, f"Only {book.title} in stock.")
+    else:
+        cart.set_quantity(book, quantity)
 
-    cart[key] = int(cart.get(key, 0)) + quantity
-    request.session[CART_SESSION_ID] = cart
-    request.session.modified = True
-
-    messages.success(request, "added to cart.")
     return redirect("orders:cart")
 
-@require_POST
-def cart_update(request, book_id):
-    cart = request.session.get(CART_SESSION_ID, {})
-    key = str(book_id)
-
-    if key not in cart:
+def checkout(request):
+    cart = Cart(request)
+    if len(cart) == 0:
+        messages.error(request, "Your cart is empty.")
         return redirect("orders:cart")
 
-    if request.POST.get("action") == "remove":
-        cart.pop(key)
+    if request.method == "POST":
+        form = CheckoutForm(request.POST)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    ids = sorted(int(pk) for pk in cart.cart.keys())
+                    # блокуємо рядки книг до кінця транзакції
+                    books = {
+                        b.pk: b
+                        for b in Book.objects.select_for_update().filter(pk__in=ids).order_by("pk")
+                    }
+
+                    order = Order.objects.create(
+                        user=request.user if request.user.is_authenticated else None,
+                        **form.cleaned_data,
+                    )
+
+                    for pk_str, qty in cart.cart.items():
+                        qty = int(qty)
+                        book = books.get(int(pk_str))
+                        if book is None:
+                            raise ValueError("One of the books is no longer available.")
+                        if qty > book.stock:
+                            raise ValueError(f'Not enough stock for "{book.title}".')
+
+                        OrderItem.objects.create(
+                            order=order,
+                            book=book,
+                            quantity=qty,
+                            unit_price=book.price,  # знімок ціни
+                        )
+                        book.stock -= qty
+                        book.save(update_fields=["stock"])
+
+                    order.recalculate_totals()
+            except ValueError as exc:
+                # atomic уже відкотив усе: ні Order, ні OrderItem, ні зміни stock
+                messages.error(request, str(exc))
+                return redirect("orders:cart")
+
+            cart.clear()
+            request.session["last_order_id"] = order.pk
+            messages.success(request, "Order created successfully.")
+            return redirect("orders:order_success", order_id=order.pk)
     else:
-        book = get_object_or_404(Book, pk=book_id)
+        initial = {}
+        if request.user.is_authenticated:
+            initial = {
+                "customer_name": request.user.get_full_name(),
+                "customer_email": request.user.email,
+            }
+        form = CheckoutForm(initial=initial)
 
-        try:
-            quantity = int(request.POST.get("quantity", 1))
-        except (TypeError, ValueError):
-            quantity = 1
+    return render(request, "orders/checkout.html", {
+        "form": form,
+        "items": list(cart),
+        "total": cart.get_total_price(),
+    })
 
-        if quantity < 1:
-            cart.pop(key)
-        elif quantity > book.stock:
-            cart[key] = book.stock
-            messages.warning(request, f"Only {book.stock} in stock, quantity adjusted.")
-        else:
-            cart[key] = quantity
-
-    request.session[CART_SESSION_ID] = cart
-    request.session.modified = True
-    return redirect("orders:cart")
+def order_success(request, order_id):
+    order = get_object_or_404(
+        Order.objects.prefetch_related("items__book"), pk=order_id
+    )
+    is_owner = request.user.is_authenticated and order.user_id == request.user.pk
+    just_created = request.session.get("last_order_id") == order.pk
+    if not (is_owner or just_created):
+        raise Http404
+    return render(request, "orders/order_success.html", {"order": order})

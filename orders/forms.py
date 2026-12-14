@@ -30,17 +30,15 @@ class CheckoutForm(forms.Form):
             "placeholder": "Choose delivery address",
         }),
     )
-    delivery_method = forms.CharField(
-        label="Delivery method", choices=DeliveryMethod.choices,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-        }),
+    delivery_method = forms.ChoiceField(
+        label="Delivery method",
+        choices=DeliveryMethod.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
-    payment_method = forms.CharField(
-        label="Payment method", choices=PaymentMethod.choices,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-        }),
+    payment_method = forms.ChoiceField(
+        label="Payment method",
+        choices=PaymentMethod.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
     )
     comment = forms.CharField(
         label="Comment", required=False,
