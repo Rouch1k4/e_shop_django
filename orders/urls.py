@@ -1,5 +1,11 @@
 from django.urls import path
 
+from . import views
+
 app_name = 'orders'
 
-urlpatterns = []
+urlpatterns = [
+    path('cart/', views.cart_detail, name='cart'),
+    path('cart/add/<int:book_id>/', views.cart_add, name='cart_add'),
+    path('cart/update/<int:book_id>/', views.cart_update, name='cart_update'),
+]

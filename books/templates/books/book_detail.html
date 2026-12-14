@@ -11,14 +11,28 @@
         <p class="card-text"><strong>Price:</strong> {{ object.price }}</p>
         <p class="card-text"><strong>Category:</strong> {{ object.category.name }}</p>
         <p class="card-text">{{ object.description|default:"No description." }}</p>
+
         {% if object.stock > 0 %}
             <p class="text-success">In stock: {{ object.stock }}</p>
+
+            <form method="post" action="{% url 'orders:cart_add' object.pk %}"
+                  class="d-flex align-items-end gap-2 flex-wrap">
+                {% csrf_token %}
+
+                <div>
+                    <label for="quantity" class="form-label">Quantity</label>
+                    <input id="quantity" type="number" name="quantity" value="1"
+                           min="1" max="{{ object.stock }}" required
+                           class="form-control" style="width: 110px;">
+                </div>
+
+                <button type="submit" class="btn btn-primary">Add to cart</button>
+            </form>
         {% else %}
             <p class="text-danger">Out of stock</p>
         {% endif %}
     </div>
 </div>
-
 
 <a href="{% url 'books:book' %}" class="btn btn-outline-secondary mt-3">Back to list</a>
 
@@ -26,7 +40,7 @@
 <a href="{% url 'books:book_update' pk=object.pk %}" class="btn btn-outline-primary mt-3">Edit</a>
 {% endif %}
 
-{%if perms.books.delete_book %}
+{% if perms.books.delete_book %}
 <a href="{% url 'books:book_delete' pk=object.pk %}" class="btn btn-outline-danger mt-3">Delete</a>
 {% endif %}
 

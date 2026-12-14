@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Order placed{% endblock %}
+
+{% block content %}
+<div class="my-4">
+    <div class="alert alert-success">
+        <h1 class="h3">Thank you for your order!</h1>
+        <p class="mb-0">
+            Your order has been placed successfully.
+        </p>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header">
+            Order details
+        </div>
+
+        <div class="card-body">
+            <p>
+                <strong>Order number:</strong>
+                {{ order.order_number }}
+            </p>
+
+            <p>
+                <strong>Customer:</strong>
+                {{ order.customer_name }}
+            </p>
+
+            <p>
+                <strong>Status:</strong>
+                {{ order.get_status_display }}
+            </p>
+
+            <p>
+                <strong>Delivery method:</strong>
+                {{ order.get_delivery_method_display }}
+            </p>
+
+            <p>
+                <strong>Payment method:</strong>
+                {{ order.get_payment_method_display }}
+            </p>
+
+            <hr>
+
+            <h2 class="h5">Books in the order</h2>
+
+            <ul class="list-group mb-3">
+                {% for item in order.items.all %}
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>
+                            {{ item.book.title }} × {{ item.quantity }}
+                        </span>
+                        <span>{{ item.line_total }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+
+            <p>
+                <strong>Total quantity:</strong>
+                {{ order.total_quantity }}
+            </p>
+
+            <h3 class="h5">
+                Total amount: {{ order.total_amount }}
+            </h3>
+        </div>
+    </div>
+
+    <a href="{% url 'books:book' %}" class="btn btn-primary">
+        Back to catalog
+    </a>
+</div>
+{% endblock %}

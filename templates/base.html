@@ -3,6 +3,7 @@
 {% url 'books:category_create' as category_create_url %}
 {% url 'books:book' as book_home_url %}
 {% url 'books:book_create' as book_create_url %}
+{% url 'orders:cart' as cart_url %}
 <!doctype html>
 <html lang="en">
   <head>
@@ -55,6 +56,10 @@
                 {% endif %}
               </ul>
                 <div class="d-flex align-items-center gap-2">
+                    <a href="{{ cart_url }}"
+                       class="btn {% if request.path == cart_url %}btn-success{% else %}btn-outline-success{% endif %}">
+                        🛒 Cart
+                    </a>
                     {% if user.is_authenticated %}
                         <span class="navbar-text me-2">
                             Welcome, {{ user.email|default:user.username }}!
