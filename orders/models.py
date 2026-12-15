@@ -122,4 +122,6 @@ class OrderItem(models.Model):
 
     @property
     def line_total(self):
+        if self.quantity is None or self.unit_price is None:
+            return Decimal("0")
         return self.quantity * self.unit_price

@@ -144,6 +144,15 @@ ACCOUNT_EMAIL_VERIFICATION = "none"
 LOGIN_REDIRECT_URL = "/book/"
 LOGOUT_REDIRECT_URL = "/book/"
 
+#STRIPE SETTINGS
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_PUBLISHABLE_KEY = os.environ.get("STRIPE_PUBLISHABLE_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
+
+STORE_CURRENCY = "chf"
+STORE_CURRENCY_LABEL = "CHF"
+
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
 
@@ -205,3 +214,11 @@ LOGGING = {
         },
     },
 }
+
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL", "E-Book Store <no-reply@ebookstore.local>"
+)
+

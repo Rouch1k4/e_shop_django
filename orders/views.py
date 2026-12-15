@@ -1,15 +1,18 @@
 from decimal import Decimal
 from django.db import transaction
 from django.http import Http404
-
+import logging
+from .emails import send_order_confirmation
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from .cart import Cart
 from .forms import CheckoutForm
-from .models import Order, OrderItem
+from .models import Order, OrderItem, PaymentMethod
+from .payments import confirm_payment, create_stripe_checkout_session
 from books.models import Book
 
+logger = logging.getLogger(__name__)
 CART_SESSION_ID = "cart"
 
 __all__ = (
@@ -79,7 +82,6 @@ def checkout(request):
             try:
                 with transaction.atomic():
                     ids = sorted(int(pk) for pk in cart.cart.keys())
-                    # блокуємо рядки книг до кінця транзакції
                     books = {
                         b.pk: b
                         for b in Book.objects.select_for_update().filter(pk__in=ids).order_by("pk")
@@ -102,19 +104,36 @@ def checkout(request):
                             order=order,
                             book=book,
                             quantity=qty,
-                            unit_price=book.price,  # знімок ціни
+                            unit_price=book.price,
                         )
                         book.stock -= qty
                         book.save(update_fields=["stock"])
 
                     order.recalculate_totals()
             except ValueError as exc:
-                # atomic уже відкотив усе: ні Order, ні OrderItem, ні зміни stock
                 messages.error(request, str(exc))
                 return redirect("orders:cart")
 
             cart.clear()
             request.session["last_order_id"] = order.pk
+
+            try:
+                send_order_confirmation(order)
+            except Exception:
+                logger.exception("Failed to send confirmation email for order %s", order.pk)
+
+            if order.payment_method == PaymentMethod.CARD:
+                try:
+                    checkout_url = create_stripe_checkout_session(request, order)
+                except Exception:
+                    logger.exception("Stripe error for order %s", order.pk)
+                    messages.error(
+                        request,
+                        "Could not start the payment. Your order is saved but not paid yet.",
+                    )
+                    return redirect("orders:order_success", order_id=order.pk)
+                return redirect(checkout_url)
+
             messages.success(request, "Order created successfully.")
             return redirect("orders:order_success", order_id=order.pk)
     else:
@@ -132,12 +151,38 @@ def checkout(request):
         "total": cart.get_total_price(),
     })
 
-def order_success(request, order_id):
-    order = get_object_or_404(
-        Order.objects.prefetch_related("items__book"), pk=order_id
-    )
+def _can_view_order(request, order):
     is_owner = request.user.is_authenticated and order.user_id == request.user.pk
     just_created = request.session.get("last_order_id") == order.pk
-    if not (is_owner or just_created):
+    return is_owner or just_created
+
+def order_success(request, order_id):
+    order = get_object_or_404(Order.objects.prefetch_related("items__book"), pk=order_id)
+    if not _can_view_order(request, order):
         raise Http404
     return render(request, "orders/order_success.html", {"order": order})
+
+def payment_success(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    if not _can_view_order(request, order):
+        raise Http404
+
+    session_id = request.GET.get("session_id")
+    if session_id:
+        try:
+            if confirm_payment(order, session_id):
+                messages.success(request, "Payment received. Thank you!")
+            else:
+                messages.warning(request, "Payment is not confirmed yet.")
+        except Exception:
+            logger.exception("Could not confirm payment for order %s", order.pk)
+            messages.warning(request, "We could not confirm the payment yet.")
+    return redirect("orders:order_success", order_id=order.pk)
+
+
+def payment_cancel(request, order_id):
+    order = get_object_or_404(Order, pk=order_id)
+    if not _can_view_order(request, order):
+        raise Http404
+    messages.warning(request, "Payment cancelled. Your order is saved but not paid.")
+    return redirect("orders:order_success", order_id=order.pk)

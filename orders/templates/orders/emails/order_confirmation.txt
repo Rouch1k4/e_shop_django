@@ -1,0 +1,13 @@
+Hello, {{ order.customer_name }}!
+
+Thank you for your order. Your order number is {{ order.order_number }}.
+
+{% for item in order.items.all %}- {{ item.book.title }} x {{ item.quantity }} = CHF {{ item.line_total }}
+{% endfor %}
+Total quantity: {{ order.total_quantity }}
+Total amount: CHF {{ order.total_amount }}
+
+Delivery method: {{ order.get_delivery_method_display }}
+Payment method: {{ order.get_payment_method_display }}
+
+E-Book Store

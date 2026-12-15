@@ -39,6 +39,7 @@
 
             <p>
                 <strong>Payment method:</strong>
+                <p><strong>Payment status:</strong> {{ order.get_payment_status_display }}</p>
                 {{ order.get_payment_method_display }}
             </p>
 
@@ -52,7 +53,7 @@
                         <span>
                             {{ item.book.title }} × {{ item.quantity }}
                         </span>
-                        <span>{{ item.line_total }}</span>
+                        <span>CHF {{ item.line_total }}</span>
                     </li>
                 {% endfor %}
             </ul>
@@ -63,7 +64,7 @@
             </p>
 
             <h3 class="h5">
-                Total amount: {{ order.total_amount }}
+                Total amount: CHF {{ order.total_amount }}
             </h3>
         </div>
     </div>
